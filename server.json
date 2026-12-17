@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kraiwen23/podatky-ua",
+  "title": "Podatky UA — Ukrainian taxes",
+  "description": "Ukrainian tax calculators: FOP single tax, ESV, military levy, salary net/gross, 2025–2027 rates.",
+  "repository": { "url": "https://github.com/kraiwen23/podatky-ua-mcp", "source": "github" },
+  "version": "1.0.0",
+  "websiteUrl": "https://podatkyua.com/",
+  "remotes": [{ "type": "streamable-http", "url": "https://podatky-mcp.kraiw.workers.dev/mcp" }]
+}
