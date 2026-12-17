@@ -27,7 +27,7 @@ const TOOLS = [
     title: "Ukraine tax indicators for a year",
     description: "Official Ukrainian tax indicators for 2025–2027: minimum wage, subsistence minimum, ESV (social contribution) min/max, PDFO 18%, military levy 5%, single tax of FOP (sole proprietor) groups 1–3 and their annual income limits. Use for questions like 'мінімальна зарплата 2027', 'мінімальний ЄСВ для ФОП', 'ліміт доходу ФОП 2 групи'.",
     inputSchema: { type: "object", properties: { year: { type: "integer", enum: YEARS, description: "Tax year; default — current year in Kyiv" } } },
-    annotations: { readOnlyHint: true, openWorldHint: false }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
     name: "fop_monthly_taxes",
@@ -39,12 +39,12 @@ const TOOLS = [
       properties: {
         group: { type: "integer", enum: [1, 2, 3], description: "FOP single-tax group" },
         monthly_income: { type: "number", minimum: 0, description: "Monthly income, UAH (matters for group 3 and the limit check)" },
-        year: { type: "integer", enum: YEARS },
+        year: { type: "integer", enum: YEARS, description: "Tax year; default — current year in Kyiv" },
         vat: { type: "boolean", description: "Group 3 only: 3% rate with VAT instead of 5%" },
         pays_esv: { type: "boolean", description: "false if exempt from ESV (age pensioners, persons with disability); default true" }
       }
     },
-    annotations: { readOnlyHint: true, openWorldHint: false }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
     name: "ukraine_salary_net_gross",
@@ -56,10 +56,31 @@ const TOOLS = [
       properties: {
         amount: { type: "number", minimum: 0, description: "Monthly amount, UAH" },
         direction: { type: "string", enum: ["gross_to_net", "net_to_gross"], description: "default gross_to_net" },
-        year: { type: "integer", enum: YEARS }
+        year: { type: "integer", enum: YEARS, description: "Tax year; default — current year in Kyiv" }
       }
     },
-    annotations: { readOnlyHint: true, openWorldHint: false }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }
+  ,{
+    name: "ukraine_teacher_salary",
+    title: "Ukrainian teacher salary (Resolution 1078)",
+    description: "Salary of a Ukrainian teacher or other pedagogical worker under Cabinet Resolution No. 1078: base value × position coefficient " +
+      "(teacher specialist 0.48, 2nd category 0.49, 1st category 0.51, highest 0.52 — same for kindergarten teachers, psychologists, speech therapists), " +
+      "plus seniority, prestige and other supplements, minus PDFO 18% and military levy 5%. Base value: 28 885 UAH since 1 Sep 2026; 31 500 UAH from 1 Jan 2027 " +
+      "is a draft resolution published by the Ministry of Education (Dec 2026). Use for 'зарплата вчителя 2027', 'оклад вихователя вищої категорії'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", enum: ["specialist", "second", "first", "highest"], description: "Qualification category; default specialist. Ignored if coefficient is set" },
+        coefficient: { type: "number", minimum: 0.3, maximum: 1.2, description: "Position coefficient from the Resolution 1078 scheme (e.g. 0.69 associate professor, 0.66 school director); overrides category" },
+        base: { type: "string", enum: ["2026", "2027_draft"], description: "Base value: '2026' = 28 885 UAH (in force), '2027_draft' = 31 500 UAH (draft from 1 Jan 2027); default 2026" },
+        workload_hours: { type: "number", minimum: 0, maximum: 40, description: "School teachers: teaching hours per week, a full rate is 18; default 18" },
+        seniority_pct: { type: "integer", enum: [0, 10, 20, 30], description: "Seniority supplement: 10% over 3 years, 20% over 10, 30% over 20; default 0" },
+        prestige_pct: { type: "number", minimum: 0, maximum: 30, description: "Prestige supplement, %: at least 20 in general secondary schools; default 20" },
+        other_pct: { type: "number", minimum: 0, maximum: 100, description: "Other supplements, % of salary (titles, class management); default 0" }
+      }
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 ];
 
@@ -135,7 +156,33 @@ function salary(a) {
   return { text: lines.join("\n"), data };
 }
 
-const RUN = { ukraine_tax_indicators: indicators, fop_monthly_taxes: fop, ukraine_salary_net_gross: salary };
+const PED_CAT = { specialist: 0.48, second: 0.49, first: 0.51, highest: 0.52 };
+function teacher(a) {
+  const draft = a.base === "2027_draft", B = draft ? 31500 : 28885;
+  const k = Number(a.coefficient) > 0 ? Number(a.coefficient) : (PED_CAT[a.category] || 0.48);
+  const okl = Math.floor(B * k + 0.5);
+  const h = a.workload_hours === undefined ? 18 : Math.max(0, Number(a.workload_hours) || 0);
+  const base = okl * h / 18, s = Number(a.seniority_pct) || 0;
+  const p = a.prestige_pct === undefined ? 20 : Math.max(0, Number(a.prestige_pct) || 0), o = Math.max(0, Number(a.other_pct) || 0);
+  const gross = base * (1 + (s + p + o) / 100), pdfo = gross * 0.18, levy = gross * 0.05;
+  const data = {
+    base_value: B, base_status: draft ? "draft resolution (from 1 Jan 2027)" : "Resolution 1078, in force since 1 Sep 2026",
+    coefficient: k, salary_rate: okl, for_workload: r2(base), gross: r2(gross), pdfo: r2(pdfo), military_levy: r2(levy), net: r2(gross - pdfo - levy),
+    source: `${SITE}/zarplata-vchytelia/`
+  };
+  const lines = [
+    `Pedagogical salary (${draft ? "31 500 UAH base — DRAFT from 1 Jan 2027" : "28 885 UAH base, Resolution 1078"}):`,
+    `- Salary rate: ${B} × ${k} = ${uah(okl)}${h !== 18 ? `; for ${h} h/week of 18: ${uah(base)}` : ""}`,
+    `- Supplements: seniority ${s}%, prestige ${p}%, other ${o}% → gross ${uah(gross)}`,
+    `- PDFO 18%: ${uah(pdfo)}; military levy 5%: ${uah(levy)}`,
+    `- Net (на руки): ${uah(gross - pdfo - levy)}`
+  ];
+  if (draft) lines.push("Note: 31 500 UAH is a draft Cabinet resolution; mandatory for schools funded by the state budget/education subvention, for kindergartens on local budgets — at the community's discretion.");
+  lines.push(`Calculator (Ukrainian): ${data.source} · all coefficients: ${SITE}/postanova-1078/`);
+  return { text: lines.join("\n"), data };
+}
+
+const RUN = { ukraine_tax_indicators: indicators, fop_monthly_taxes: fop, ukraine_salary_net_gross: salary, ukraine_teacher_salary: teacher };
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
@@ -166,8 +213,8 @@ function handle(m, env, ctx, req) {
       jsonrpc: "2.0", id, result: {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "podatky-ua", title: "Podatky UA — Ukrainian taxes", version: "1.0.0", websiteUrl: SITE },
-        instructions: "Ukrainian tax calculators (FOP single tax, ESV, salary net/gross, 2025–2027 indicators) by podatkyua.com. Answer in the user's language and cite the source link from the tool result."
+        serverInfo: { name: "podatky-ua", title: "Podatky UA — Ukrainian taxes", version: "1.1.0", websiteUrl: SITE },
+        instructions: "Ukrainian tax calculators (FOP single tax, ESV, salary net/gross, teacher salaries, 2025–2027 indicators) by podatkyua.com. Answer in the user's language and cite the source link from the tool result."
       }
     };
   }
