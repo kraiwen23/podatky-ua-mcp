@@ -44,7 +44,7 @@ The server is listed on [Glama](https://glama.ai/mcp/connectors/io.github.kraiwe
 
 ## Data and accuracy
 
-Rates come from the Tax Code of Ukraine, the ESV law and the State Budget laws; the same numbers power [podatkyua.com](https://podatkyua.com/) and the open dataset [ukraine-tax-indicators](https://github.com/kraiwen23/ukraine-tax-indicators). 2027: minimum wage 9 546 UAH and subsistence minimum 3 691 UAH from the State Budget 2027 adopted by the Verkhovna Rada on 10.12.2026. Single tax for groups 1–2 is shown at the maximum rate (local councils may set it lower).
+Rates come from the Tax Code of Ukraine, the ESV law and the State Budget laws; the same numbers power [podatkyua.com](https://podatkyua.com/) and the open dataset [ukraine-tax-indicators](https://github.com/kraiwen23/ukraine-tax-indicators). 2027: minimum wage 9 546 UAH and subsistence minimum 3 691 UAH from Law of Ukraine No. 5119-IX "On the State Budget of Ukraine for 2027" (adopted 10.12.2026, signed in December 2026). Single tax for groups 1–2 is shown at the maximum rate (local councils may set it lower).
 
 Informational only, not tax advice. Found a mistake? Open an issue.
 
