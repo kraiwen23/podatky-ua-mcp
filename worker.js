@@ -18,7 +18,7 @@ function pickYear(y) {
 }
 const r2 = x => Math.round(x * 100) / 100;
 const uah = x => r2(x).toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, " ") + " UAH";
-const NOTE_Y = { 2027: "2027 minimum wage and subsistence minimum: State Budget 2027 adopted by the Verkhovna Rada on 10.12.2026 (bill No. 16000)." };
+const NOTE_Y = { 2027: "2027 minimum wage and subsistence minimum: Law of Ukraine No. 5119-IX \"On the State Budget of Ukraine for 2027\" (adopted 10.12.2026, signed in December 2026)." };
 const note = y => [NOTE_Y[y], "Rates from the Tax Code of Ukraine, the ESV law and the State Budget law. Informational only, not tax advice."].filter(Boolean).join(" ");
 
 const TOOLS = [
@@ -192,15 +192,13 @@ const CORS = {
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json", ...CORS } });
 const rpcErr = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function count(env, ctx, key) {
-  if (!env.KV) return;
-  const day = new Date().toISOString().slice(0, 10);
-  ctx.waitUntil((async () => {
-    for (const k of [key, `${key}:${day}`]) {
-      const v = +(await env.KV.get(k)) || 0;
-      await env.KV.put(k, String(v + 1));
-    }
-  })());
+// с.405: семейство User-Agent на каждый tools/call — отделить реальных клиентов (Claude, ChatGPT, Cursor) от проверялок каталогов
+const uaFam = (req) => (String(req?.headers?.get("user-agent") || "none").split(/[\s\/;(]/)[0] || "none").slice(0, 30).toLowerCase();
+// с.406: счётчики — в Workers Analytics Engine (без лимита put). KV — только чтение старых значений в /stats.
+// KV.put на каждый вызов съедал весь free-лимит аккаунта (1 000 put/сутки) → падали записи usdt-p2p. KV.put сюда НЕ возвращать.
+function count(env, ctx, key) {
+  if (!env.AE) return;
+  try { env.AE.writeDataPoint({ blobs: [key], indexes: ["podatky"] }); } catch (e) {}
 }
 
 function handle(m, env, ctx, req) {
@@ -224,6 +222,7 @@ function handle(m, env, ctx, req) {
     const f = RUN[params.name];
     if (!f) return rpcErr(id, -32602, `Unknown tool: ${params.name}`);
     count(env, ctx, "call:" + params.name);
+    count(env, ctx, "ua:" + uaFam(req));
     try {
       const { text, data } = f(params.arguments || {});
       return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], structuredContent: data, isError: false } };
